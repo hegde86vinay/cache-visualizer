@@ -1,0 +1,17 @@
+{
+  "name": "cache-visualizer",
+  "version": "1.0.0",
+  "description": "Interactive cache layer simulators — CPU hierarchy and application cache layers",
+  "scripts": {
+    "start": "serve . --listen $PORT",
+    "dev":   "serve . --listen 3000"
+  },
+  "dependencies": {
+    "serve": "^14.2.4"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": ["cache", "simulator", "visualization", "cdn", "redis", "cpu-cache"],
+  "license": "MIT"
+}

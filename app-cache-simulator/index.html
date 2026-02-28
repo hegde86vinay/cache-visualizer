@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Application Cache Layer Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Header ─────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-left">
+      <h1>Application Cache Layer Simulator</h1>
+      <p>Trace how a transaction flows through every cache layer in a real system</p>
+    </div>
+    <div class="header-stats">
+      <div class="hstat">
+        <span class="hstat-val" id="h-total">0</span>
+        <span class="hstat-lbl">Requests</span>
+      </div>
+      <div class="hstat">
+        <span class="hstat-val" id="h-saved">0ms</span>
+        <span class="hstat-lbl">Latency Saved</span>
+      </div>
+      <div class="hstat">
+        <span class="hstat-val" id="h-hitrate">—</span>
+        <span class="hstat-lbl">Cache Hit Rate</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Main 3-column layout ───────────────────────────────── -->
+  <div class="main-layout">
+
+    <!-- LEFT: Request builder + Scenarios ──────────────────── -->
+    <aside class="left-panel">
+
+      <section class="panel-section">
+        <h2 class="section-title">Request Builder</h2>
+        <div class="field-group">
+          <label>Method</label>
+          <select id="req-method">
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>URL</label>
+          <input type="text" id="req-url" value="shop.example.com/" />
+        </div>
+        <div class="field-group">
+          <label>App Cache Key</label>
+          <input type="text" id="req-cachekey" value="page:home" />
+        </div>
+        <div class="field-group">
+          <label>DB Query</label>
+          <input type="text" id="req-query" value="SELECT featured_products" />
+        </div>
+        <div class="field-group checkbox-group">
+          <label><input type="checkbox" id="req-auth" /> Auth Header (bypasses CDN/Web)</label>
+        </div>
+        <div class="field-group checkbox-group">
+          <label><input type="checkbox" id="req-nocache" /> Cache-Control: no-store</label>
+        </div>
+        <button id="btn-send" class="btn btn-primary">▶ Send Request</button>
+      </section>
+
+      <section class="panel-section">
+        <h2 class="section-title">Scenarios</h2>
+        <div class="scenarios-list" id="scenarios-list">
+          <!-- Injected by JS -->
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h2 class="section-title">Cache Controls</h2>
+        <button id="btn-flush-all" class="btn btn-danger-soft">Flush All Caches</button>
+        <p class="hint">Flush to simulate a cold-start or after a deployment.</p>
+      </section>
+
+    </aside>
+
+    <!-- CENTER: Cache Pipeline ─────────────────────────────── -->
+    <main class="pipeline" id="pipeline">
+
+      <!-- User / Client indicator -->
+      <div class="terminal-node user-node">
+        <div class="terminal-icon">👤</div>
+        <div class="terminal-label">
+          <strong>Client / Browser</strong>
+          <span id="req-display-url" class="terminal-url">—</span>
+        </div>
+        <div id="req-status-pill" class="req-status-pill"></div>
+      </div>
+
+      <!-- Layers rendered here by JS -->
+      <div id="layers-container"></div>
+
+      <!-- Origin DB indicator -->
+      <div class="terminal-node db-node">
+        <div class="terminal-icon">🗄️</div>
+        <div class="terminal-label">
+          <strong>Origin Database</strong>
+          <span class="terminal-url">PostgreSQL / MySQL — disk I/O ~50-100ms</span>
+        </div>
+        <div id="db-status" class="db-status-pill"></div>
+      </div>
+
+    </main>
+
+    <!-- RIGHT: Waterfall + Event Log ───────────────────────── -->
+    <aside class="right-panel">
+
+      <section class="panel-section waterfall-section">
+        <div class="section-header">
+          <h2 class="section-title">Request Timeline</h2>
+          <span id="total-time" class="total-time-badge">—</span>
+        </div>
+        <div id="waterfall" class="waterfall">
+          <p class="empty-hint">Send a request to see the timeline.</p>
+        </div>
+      </section>
+
+      <section class="panel-section log-section">
+        <div class="section-header">
+          <h2 class="section-title">Event Log</h2>
+          <button id="btn-clear-log" class="btn-xs">Clear</button>
+        </div>
+        <div id="event-log" class="event-log">
+          <div class="log-entry info">
+            <span class="log-icon">ℹ</span>
+            <span class="log-msg">Simulator ready — 6 cache layers configured. Pick a scenario or build a custom request.</span>
+          </div>
+        </div>
+      </section>
+
+    </aside>
+  </div>
+
+</div>
+
+<!-- Layer card template (cloned by JS) -->
+<template id="layer-card-tpl">
+  <div class="layer-wrapper">
+    <div class="layer-connector incoming">
+      <div class="pipe"></div>
+      <div class="packet" data-dir="down"></div>
+    </div>
+    <div class="layer-card">
+      <div class="layer-card-left">
+        <div class="layer-icon-wrap">
+          <span class="layer-icon"></span>
+        </div>
+        <div class="layer-state-bar"></div>
+      </div>
+      <div class="layer-card-body">
+        <div class="layer-card-top">
+          <div>
+            <div class="layer-title-row">
+              <span class="layer-name"></span>
+              <span class="layer-badge"></span>
+            </div>
+            <div class="layer-subtitle"></div>
+            <div class="layer-tech"></div>
+          </div>
+          <div class="layer-card-controls">
+            <span class="layer-status-pill idle"></span>
+            <button class="btn-clear-layer btn-xs">↺ Clear</button>
+          </div>
+        </div>
+
+        <div class="cache-entries-wrap">
+          <div class="cache-entries" id="entries-placeholder"></div>
+          <div class="empty-cache-msg">No cached items</div>
+        </div>
+
+        <div class="layer-card-footer">
+          <div class="layer-stats-row">
+            <span class="stat-hits">✓ <strong class="stat-hits-val">0</strong></span>
+            <span class="stat-misses">✗ <strong class="stat-misses-val">0</strong></span>
+            <span class="stat-rate rate-badge"><strong class="stat-rate-val">—</strong></span>
+          </div>
+          <div class="layer-ttl-row">
+            <label>TTL <input type="number" class="ttl-input" min="0" max="86400" /> s</label>
+            <label class="toggle-label">
+              <input type="checkbox" class="layer-enabled" checked />
+              <span class="toggle-knob"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

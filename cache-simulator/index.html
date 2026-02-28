@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cache Hierarchy Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <h1>Cache Hierarchy Simulator</h1>
+      <p class="subtitle">Visualize how data flows across cache layers</p>
+    </header>
+
+    <div class="main-layout">
+      <!-- Left: Controls -->
+      <aside class="controls-panel">
+        <section class="control-section">
+          <h2>Request Data</h2>
+          <div class="input-group">
+            <label for="key-input">Data Key</label>
+            <input type="text" id="key-input" placeholder="e.g. user:42" maxlength="20" />
+          </div>
+          <div class="input-group">
+            <label for="value-input">Data Value (for writes)</label>
+            <input type="text" id="value-input" placeholder="e.g. Alice" maxlength="30" />
+          </div>
+          <div class="btn-group">
+            <button id="btn-read" class="btn btn-read">Read</button>
+            <button id="btn-write" class="btn btn-write">Write</button>
+            <button id="btn-invalidate" class="btn btn-invalidate">Invalidate</button>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <h2>Workload Generator</h2>
+          <div class="input-group">
+            <label for="workload-type">Pattern</label>
+            <select id="workload-type">
+              <option value="random">Random Access</option>
+              <option value="hotspot">Hotspot (80/20)</option>
+              <option value="sequential">Sequential Scan</option>
+              <option value="thrashing">Cache Thrashing</option>
+            </select>
+          </div>
+          <div class="input-group">
+            <label for="workload-speed">Speed (ms/op)</label>
+            <input type="range" id="workload-speed" min="100" max="2000" value="600" step="100" />
+            <span id="speed-label">600ms</span>
+          </div>
+          <div class="btn-group">
+            <button id="btn-run" class="btn btn-run">Run Workload</button>
+            <button id="btn-stop" class="btn btn-stop" disabled>Stop</button>
+          </div>
+        </section>
+
+        <section class="control-section">
+          <h2>Cache Config</h2>
+          <div class="config-table">
+            <div class="config-row header-row">
+              <span>Layer</span><span>Size</span><span>Policy</span>
+            </div>
+            <div class="config-row">
+              <span class="layer-dot l1">L1</span>
+              <select data-layer="L1" class="size-select">
+                <option value="4">4 slots</option>
+                <option value="8" selected>8 slots</option>
+                <option value="16">16 slots</option>
+              </select>
+              <select data-layer="L1" class="policy-select">
+                <option value="LRU" selected>LRU</option>
+                <option value="LFU">LFU</option>
+                <option value="FIFO">FIFO</option>
+              </select>
+            </div>
+            <div class="config-row">
+              <span class="layer-dot l2">L2</span>
+              <select data-layer="L2" class="size-select">
+                <option value="16">16 slots</option>
+                <option value="32" selected>32 slots</option>
+                <option value="64">64 slots</option>
+              </select>
+              <select data-layer="L2" class="policy-select">
+                <option value="LRU" selected>LRU</option>
+                <option value="LFU">LFU</option>
+                <option value="FIFO">FIFO</option>
+              </select>
+            </div>
+            <div class="config-row">
+              <span class="layer-dot l3">L3</span>
+              <select data-layer="L3" class="size-select">
+                <option value="64">64 slots</option>
+                <option value="128" selected>128 slots</option>
+                <option value="256">256 slots</option>
+              </select>
+              <select data-layer="L3" class="policy-select">
+                <option value="LRU" selected>LRU</option>
+                <option value="LFU">LFU</option>
+                <option value="FIFO">FIFO</option>
+              </select>
+            </div>
+          </div>
+          <button id="btn-reset-config" class="btn btn-reset">Apply & Reset</button>
+        </section>
+
+        <section class="control-section">
+          <h2>Global Stats</h2>
+          <div id="global-stats" class="global-stats">
+            <div class="stat-item">
+              <span class="stat-label">Total Requests</span>
+              <span class="stat-value" id="stat-total">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Overall Hit Rate</span>
+              <span class="stat-value" id="stat-hitrate">0%</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Avg Latency</span>
+              <span class="stat-value" id="stat-latency">0ns</span>
+            </div>
+          </div>
+          <button id="btn-clear-stats" class="btn btn-reset">Clear Stats</button>
+        </section>
+      </aside>
+
+      <!-- Center: Cache Hierarchy Visualization -->
+      <main class="viz-panel">
+        <div class="hierarchy-wrapper">
+          <!-- Data Request Flow Arrow -->
+          <div class="flow-label top-label">REQUEST ↓</div>
+
+          <!-- L1 Cache -->
+          <div class="cache-layer" id="layer-L1" data-layer="L1">
+            <div class="layer-header">
+              <div class="layer-info">
+                <span class="layer-name">L1 Cache</span>
+                <span class="layer-meta">~1ns · 8 slots · LRU</span>
+              </div>
+              <div class="layer-stats">
+                <span class="hit-badge">Hits: <strong id="hits-L1">0</strong></span>
+                <span class="miss-badge">Misses: <strong id="misses-L1">0</strong></span>
+                <span class="rate-badge" id="rate-L1">0%</span>
+              </div>
+            </div>
+            <div class="cache-slots" id="slots-L1"></div>
+          </div>
+
+          <div class="layer-arrow">↓ miss</div>
+
+          <!-- L2 Cache -->
+          <div class="cache-layer" id="layer-L2" data-layer="L2">
+            <div class="layer-header">
+              <div class="layer-info">
+                <span class="layer-name">L2 Cache</span>
+                <span class="layer-meta">~4ns · 32 slots · LRU</span>
+              </div>
+              <div class="layer-stats">
+                <span class="hit-badge">Hits: <strong id="hits-L2">0</strong></span>
+                <span class="miss-badge">Misses: <strong id="misses-L2">0</strong></span>
+                <span class="rate-badge" id="rate-L2">0%</span>
+              </div>
+            </div>
+            <div class="cache-slots" id="slots-L2"></div>
+          </div>
+
+          <div class="layer-arrow">↓ miss</div>
+
+          <!-- L3 Cache -->
+          <div class="cache-layer" id="layer-L3" data-layer="L3">
+            <div class="layer-header">
+              <div class="layer-info">
+                <span class="layer-name">L3 Cache</span>
+                <span class="layer-meta">~40ns · 128 slots · LRU</span>
+              </div>
+              <div class="layer-stats">
+                <span class="hit-badge">Hits: <strong id="hits-L3">0</strong></span>
+                <span class="miss-badge">Misses: <strong id="misses-L3">0</strong></span>
+                <span class="rate-badge" id="rate-L3">0%</span>
+              </div>
+            </div>
+            <div class="cache-slots" id="slots-L3"></div>
+          </div>
+
+          <div class="layer-arrow">↓ miss</div>
+
+          <!-- RAM -->
+          <div class="cache-layer ram-layer" id="layer-RAM" data-layer="RAM">
+            <div class="layer-header">
+              <div class="layer-info">
+                <span class="layer-name">Main Memory (RAM)</span>
+                <span class="layer-meta">~100ns · Unlimited · No eviction</span>
+              </div>
+              <div class="layer-stats">
+                <span class="hit-badge">Hits: <strong id="hits-RAM">0</strong></span>
+                <span class="miss-badge">Misses: <strong id="misses-RAM">0</strong></span>
+                <span class="rate-badge" id="rate-RAM">0%</span>
+              </div>
+            </div>
+            <div class="cache-slots" id="slots-RAM"></div>
+          </div>
+
+          <div class="layer-arrow">↓ miss</div>
+
+          <!-- SSD -->
+          <div class="cache-layer disk-layer" id="layer-SSD" data-layer="SSD">
+            <div class="layer-header">
+              <div class="layer-info">
+                <span class="layer-name">SSD / Database</span>
+                <span class="layer-meta">~100µs · Persistent storage</span>
+              </div>
+              <div class="layer-stats">
+                <span class="access-badge">Accesses: <strong id="hits-SSD">0</strong></span>
+              </div>
+            </div>
+            <div class="cache-slots ssd-slots" id="slots-SSD"></div>
+          </div>
+
+          <div class="flow-label bottom-label">DATA SOURCE</div>
+        </div>
+      </main>
+
+      <!-- Right: Log + Latency Chart -->
+      <aside class="log-panel">
+        <section class="log-section">
+          <div class="log-header">
+            <h2>Operation Log</h2>
+            <button id="btn-clear-log" class="btn-small">Clear</button>
+          </div>
+          <div id="op-log" class="op-log"></div>
+        </section>
+
+        <section class="chart-section">
+          <h2>Latency by Layer</h2>
+          <div class="latency-chart" id="latency-chart">
+            <div class="bar-row">
+              <span class="bar-label">L1</span>
+              <div class="bar-track"><div class="bar l1-bar" style="width:1%"></div></div>
+              <span class="bar-value">1ns</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">L2</span>
+              <div class="bar-track"><div class="bar l2-bar" style="width:2%"></div></div>
+              <span class="bar-value">4ns</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">L3</span>
+              <div class="bar-track"><div class="bar l3-bar" style="width:5%"></div></div>
+              <span class="bar-value">40ns</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">RAM</span>
+              <div class="bar-track"><div class="bar ram-bar" style="width:15%"></div></div>
+              <span class="bar-value">100ns</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-label">SSD</span>
+              <div class="bar-track"><div class="bar ssd-bar" style="width:100%"></div></div>
+              <span class="bar-value">100µs</span>
+            </div>
+          </div>
+
+          <h2 style="margin-top:16px">Hit Rate Timeline</h2>
+          <canvas id="hitrate-canvas" width="280" height="120"></canvas>
+        </section>
+      </aside>
+    </div>
+
+    <!-- Active operation overlay -->
+    <div id="op-overlay" class="op-overlay hidden">
+      <div class="op-overlay-content">
+        <span id="op-overlay-text"></span>
+      </div>
+    </div>
+  </div>
+
+  <script src="cache.js"></script>
+  <script src="simulator.js"></script>
+</body>
+</html>
